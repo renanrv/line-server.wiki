@@ -1,0 +1,674 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>fileprocessing: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/renanrv/line-server/pkg/fileprocessing/index_to_memory.go (90.0%)</option>
+				
+				<option value="file1">github.com/renanrv/line-server/pkg/middlewares/logging.go (100.0%)</option>
+				
+				<option value="file2">github.com/renanrv/line-server/pkg/utils/file.go (100.0%)</option>
+				
+				<option value="file3">github.com/renanrv/line-server/pkg/utils/http.go (100.0%)</option>
+				
+				<option value="file4">github.com/renanrv/line-server/pkg/utils/tempfile.go (75.0%)</option>
+				
+				<option value="file5">github.com/renanrv/line-server/services/handler/handler.go (90.7%)</option>
+				
+				<option value="file6">github.com/renanrv/line-server/services/service.go (92.3%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">no coverage</span>
+				<span class="cov1">low coverage</span>
+				<span class="cov2">*</span>
+				<span class="cov3">*</span>
+				<span class="cov4">*</span>
+				<span class="cov5">*</span>
+				<span class="cov6">*</span>
+				<span class="cov7">*</span>
+				<span class="cov8">*</span>
+				<span class="cov9">*</span>
+				<span class="cov10">high coverage</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package fileprocessing
+
+import (
+        "bufio"
+        "fmt"
+        "math"
+        "os"
+
+        "github.com/pkg/errors"
+        "github.com/rs/zerolog"
+        "github.com/shirou/gopsutil/v4/mem"
+)
+
+// FileIndexSummary holds the index map and metadata about the indexed file.
+type FileIndexSummary struct {
+        Index         map[int]int64
+        IndexOffset   int
+        NumberOfLines int
+}
+
+// memoryLimitFactor defines the fraction of total system memory allowed for index usage.
+const memoryLimitFactor = 0.7
+
+// Estimate the memory usage per index entry (approximate).
+const bytesPerIndexEntry = 16 // 8 bytes for int key + 8 bytes for int64 value (map overhead excluded)
+
+// GenerateIndex reads a file and generates an index of line numbers
+// and their corresponding byte offsets.
+// The index is kept in memory and is used to quickly access lines in the file.
+// The function takes the file path as argument and maxIndexes to limit the number of indexes.
+// If maxIndexes is 0, it calculates the number of indexes that can be generated based on the available memory.
+func GenerateIndex(logger *zerolog.Logger, filePath string, maxIndexes int) (*FileIndexSummary, error) <span class="cov7" title="8">{
+        // Validate arguments
+        if logger == nil </span><span class="cov1" title="1">{
+                return nil, errors.New("logger cannot be nil")
+        }</span>
+        <span class="cov6" title="7">if filePath == "" </span><span class="cov0" title="0">{
+                return nil, errors.New("file path cannot be empty")
+        }</span>
+        // Open the file
+        <span class="cov6" title="7">file, err := os.Open(filePath)
+        // Close the file when done
+        defer func() </span><span class="cov6" title="7">{
+                if err := file.Close(); err != nil </span><span class="cov1" title="1">{
+                        logger.Error().Err(err).Msg("failed to close file")
+                }</span>
+        }()
+        <span class="cov6" title="7">if err != nil </span><span class="cov1" title="1">{
+                return nil, errors.Wrap(err, "failed to open file")
+        }</span>
+        // Count the number of lines in the file
+        <span class="cov6" title="6">linesCount, err := countLines(file)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Wrap(err, "failed to count lines")
+        }</span>
+        <span class="cov6" title="6">if linesCount == 0 </span><span class="cov1" title="1">{
+                return nil, nil
+        }</span>
+        // Seek to the beginning of the file
+        <span class="cov5" title="5">_, err = file.Seek(0, 0)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Wrap(err, "failed to seek to beginning of file")
+        }</span>
+
+        // If maxIndexes is not provided, calculate the maximum number of indexes
+        <span class="cov5" title="5">if maxIndexes == 0 </span><span class="cov1" title="1">{
+                // Determine available memory for index creation
+                vmStat, err := mem.VirtualMemory()
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, errors.Wrap(err, "failed to get system info")
+                }</span>
+
+                // Calculate the maximum number of indexes based on available memory
+                <span class="cov1" title="1">availableMemory := float64(vmStat.Available) * memoryLimitFactor
+                maxIndexes = int(availableMemory / bytesPerIndexEntry)
+
+                logger.Info().
+                        Str("memory limit factor", fmt.Sprintf("%.2f", memoryLimitFactor)).
+                        Str("available memory", fmt.Sprintf("%.2f (GB)", float64(vmStat.Available)/1e9)).
+                        Str("available memory for index generation", fmt.Sprintf("%.2f (GB)", availableMemory/1e9)).
+                        Int("maximum number of indexes", maxIndexes).
+                        Msg("Memory and index statistics")</span>
+        }
+        <span class="cov5" title="5">if maxIndexes &lt;= 0 </span><span class="cov1" title="1">{
+                return nil, errors.New("insufficient memory available for indexing")
+        }</span>
+        // Calculate the index offset
+        <span class="cov5" title="4">indexOffset := int(math.Ceil(float64(linesCount) / float64(maxIndexes)))
+
+        fileIndexSummary := &amp;FileIndexSummary{
+                IndexOffset:   indexOffset,
+                NumberOfLines: linesCount,
+        }
+        indexMap := make(map[int]int64)
+        var offset int64 = 0
+        currentLine := 0
+        scanner := bufio.NewScanner(file)
+        // Read the file line by line and populate the index map
+        for scanner.Scan() </span><span class="cov8" title="12">{
+                if currentLine%indexOffset == 0 </span><span class="cov7" title="9">{
+                        indexMap[currentLine] = offset
+                }</span>
+                <span class="cov8" title="12">offset += int64(len(scanner.Bytes()) + 1) // +1 for '\n'
+                currentLine++</span>
+        }
+        <span class="cov5" title="4">if err := scanner.Err(); err != nil </span><span class="cov0" title="0">{
+                return nil, errors.Wrap(err, "error reading file")
+        }</span>
+        <span class="cov5" title="4">fileIndexSummary.Index = indexMap
+        return fileIndexSummary, nil</span>
+}
+
+// countLines counts the number of lines in a file.
+func countLines(file *os.File) (int, error) <span class="cov6" title="6">{
+        lineCount := 0
+        reader := bufio.NewReader(file)
+        for </span><span class="cov10" title="21">{
+                // Read chunks of data
+                _, err := reader.ReadBytes('\n')
+                if err != nil </span><span class="cov6" title="6">{
+                        break</span>
+                }
+                <span class="cov9" title="15">lineCount += 1</span> // Count each newline
+        }
+        <span class="cov6" title="6">return lineCount, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package middlewares
+
+import (
+        "context"
+        "net/http"
+        "slices"
+        "time"
+
+        "github.com/google/uuid"
+        "github.com/renanrv/line-server/pkg/utils"
+        "github.com/rs/zerolog"
+)
+
+type contextKey string
+
+const RequestTraceIDKey contextKey = "RequestTraceID"
+
+// LoggingMiddleware Logs the status code and the request duration
+func LoggingMiddleware(log *zerolog.Logger) func(next http.Handler) http.Handler <span class="cov10" title="2">{
+        return func(next http.Handler) http.Handler </span><span class="cov10" title="2">{
+                return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) </span><span class="cov10" title="2">{
+                        rw := utils.WrapResponseWriter(w)
+                        start := time.Now()
+
+                        // Add trace id for logging
+                        requestTraceID := r.Header.Get("x-trace-id")
+                        // If the header does not exist, inject a new trace-id
+                        if requestTraceID == "" </span><span class="cov10" title="2">{
+                                requestTraceID = uuid.New().String()
+                        }</span>
+
+                        // Inject trace-id into context
+                        <span class="cov10" title="2">ctx := context.WithValue(r.Context(), RequestTraceIDKey, requestTraceID)
+                        r = r.WithContext(ctx)
+
+                        pathsToIgnoreLogging := []string{
+                                "/metrics", // to avoid log pollution with /metrics endpoint being hit
+                        }
+
+                        // skip unwanted paths
+                        if !slices.Contains(pathsToIgnoreLogging, r.URL.RequestURI()) </span><span class="cov1" title="1">{
+                                // log the endpoint call metrics
+                                defer func() </span><span class="cov1" title="1">{
+                                        log.Info().Fields(map[string]interface{}{
+                                                "method":      r.Method,
+                                                "requester":   r.RemoteAddr,
+                                                "trace-id":    requestTraceID,
+                                                "origin":      r.Header.Get("origin"),
+                                                "path":        r.URL.RequestURI(),
+                                                "req-bytes":   r.ContentLength,
+                                                "resp-status": rw.Status,
+                                                "resp-bytes":  rw.BytesWritten,
+                                                "duration-ms": time.Since(start).Milliseconds(),
+                                        }).Msg(
+                                                "endpoint call",
+                                        )
+                                }</span>()
+                        }
+
+                        <span class="cov10" title="2">next.ServeHTTP(rw, r)</span>
+                })
+        }
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package utils
+
+import "os"
+
+// FileExists function checks the file's metadata and if the file does not exist in case of error
+func FileExists(filePath string) bool <span class="cov10" title="24">{
+        _, err := os.Stat(filePath)
+        return !os.IsNotExist(err)
+}</span>
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package utils
+
+import "net/http"
+
+type responseWriter struct {
+        ResponseWriter http.ResponseWriter
+        Status         int
+        BytesWritten   int
+}
+
+func (rw *responseWriter) Header() http.Header <span class="cov5" title="2">{
+        return rw.ResponseWriter.Header()
+}</span>
+
+func (rw *responseWriter) WriteHeader(code int) <span class="cov10" title="4">{
+        rw.Status = code
+        rw.ResponseWriter.WriteHeader(code)
+}</span>
+
+func (rw *responseWriter) Write(b []byte) (int, error) <span class="cov1" title="1">{
+        n, err := rw.ResponseWriter.Write(b)
+        rw.BytesWritten += n
+        return n, err
+}</span>
+
+// WrapResponseWriter wraps the http response wrapper if not wrapped
+func WrapResponseWriter(w http.ResponseWriter) (sw *responseWriter) <span class="cov10" title="4">{
+        var ok bool
+        if sw, ok = w.(*responseWriter); !ok </span><span class="cov10" title="4">{
+                sw = &amp;responseWriter{ResponseWriter: w}
+        }</span>
+        <span class="cov10" title="4">return sw</span>
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package utils
+
+import (
+        "os"
+        "testing"
+)
+
+// CreateTempFile creates a temporary file for tests with the given content and returns the file handle.
+// It also schedules the file for deletion after the test completes.
+func CreateTempFile(t *testing.T, content string) *os.File <span class="cov10" title="24">{
+        // Marks test as a helper for better test failure logs
+        t.Helper()
+
+        tmpFile, err := os.CreateTemp("", "testfile.txt")
+        if err != nil </span><span class="cov0" title="0">{
+                t.Fatalf("Failed to create temp file: %v", err)
+        }</span>
+
+        <span class="cov10" title="24">if _, err := tmpFile.WriteString(content); err != nil </span><span class="cov0" title="0">{
+                t.Fatalf("Failed to write to temp file: %v", err)
+        }</span>
+
+        // Close the file so it could be read afterward
+        <span class="cov10" title="24">if err := tmpFile.Close(); err != nil </span><span class="cov0" title="0">{
+                t.Fatalf("Failed to close temp file: %v", err)
+        }</span>
+
+        // Schedule deletion
+        <span class="cov10" title="24">t.Cleanup(func() </span><span class="cov10" title="24">{
+                if err := os.Remove(tmpFile.Name()); err != nil </span><span class="cov1" title="1">{
+                        t.Logf("Failed to remove temp file: %v", err)
+                }</span>
+        })
+
+        <span class="cov10" title="24">return tmpFile</span>
+}
+</pre>
+		
+		<pre class="file" id="file5" style="display: none">package handler
+
+import (
+        "bufio"
+        "context"
+        "io"
+        "os"
+
+        "github.com/pkg/errors"
+        "github.com/renanrv/line-server/pkg/fileprocessing"
+        "github.com/renanrv/line-server/pkg/utils"
+        "github.com/renanrv/line-server/services/server"
+        "github.com/rs/zerolog"
+)
+
+type Handler struct {
+        Logger           *zerolog.Logger
+        FilePath         string
+        FileIndexSummary *fileprocessing.FileIndexSummary
+}
+
+// New function instantiates a handler, checking if all dependencies are valid
+func New(l *zerolog.Logger, filePath string, fileIndexSummary *fileprocessing.FileIndexSummary,
+) (server.StrictServerInterface, error) <span class="cov10" title="20">{
+        // Validates the handler's dependencies.
+        // FilePath index summary is optional, but if provided,
+        // it is validated by validateFileIndexSummary function before being used.
+        err := validate(l, filePath)
+        if err != nil </span><span class="cov4" title="3">{
+                return nil, err
+        }</span>
+        <span class="cov9" title="17">return Handler{
+                Logger:           l,
+                FilePath:         filePath,
+                FileIndexSummary: fileIndexSummary,
+        }, nil</span>
+}
+
+// GetV0LinesLineIndex returns a line for a given line index
+func (h Handler) GetV0LinesLineIndex(_ context.Context, request server.GetV0LinesLineIndexRequestObject,
+) (server.GetV0LinesLineIndexResponseObject, error) <span class="cov8" title="13">{
+        // Obtain the result from the file according the requested line index
+        text, err := h.readLine(request.LineIndex)
+        if err != nil &amp;&amp; err.Error() != io.EOF.Error() </span><span class="cov5" title="5">{
+                return nil, err
+        }</span>
+        // Check requested line index and result to infer if invalid index was requested
+        <span class="cov7" title="8">if request.LineIndex &lt; 0 || (text == "" &amp;&amp; err != nil &amp;&amp; err.Error() == io.EOF.Error()) </span><span class="cov5" title="4">{
+                return server.GetV0LinesLineIndex413Response{}, nil
+        }</span>
+        // Returns successful response
+        <span class="cov5" title="4">return server.GetV0LinesLineIndex200JSONResponse{
+                LineResponseJSONResponse: server.LineResponseJSONResponse{
+                        Text: text,
+                },
+        }, nil</span>
+}
+
+// readLine method reads the file and returns the line according the provided line index
+func (h Handler) readLine(lineIndex int) (string, error) <span class="cov8" title="13">{
+        file, err := os.Open(h.FilePath)
+        if err != nil </span><span class="cov1" title="1">{
+                return "", errors.Wrap(err, "failed to open file")
+        }</span>
+        <span class="cov8" title="12">defer func() </span><span class="cov8" title="12">{
+                err = file.Close()
+                if err != nil </span><span class="cov0" title="0">{
+                        h.Logger.Error().Err(err).Msg("failed to close file")
+                }</span>
+        }()
+        // If no file index summary is available, read the file line by line
+        <span class="cov8" title="12">if h.FileIndexSummary == nil </span><span class="cov4" title="3">{
+                currentLine := 0
+                return scanFile(lineIndex, file, currentLine)
+        }</span>
+        // If file index summary is available, seek the line index in the index map
+        <span class="cov7" title="9">return h.seekFileLine(file, lineIndex)</span>
+}
+
+// seekFileLine function seeks the line index in the file by using the file index map.
+// It uses the file index map to find the starting position of the line in the file.
+// If the line index is not found in the map, it finds the closest indexed line and seeks to that position.
+// It then reads line by line from that position in the file and returns the line when the request index is found.
+func (h Handler) seekFileLine(file *os.File, lineIndex int) (string, error) <span class="cov7" title="9">{
+        // Validate the file index summary
+        err := h.validateFileIndexSummary()
+        if err != nil </span><span class="cov4" title="3">{
+                return "", err
+        }</span>
+        // Check if the line index is negative or greater than the number of lines in the file
+        <span class="cov6" title="6">if lineIndex &lt; 0 || lineIndex &gt;= h.FileIndexSummary.NumberOfLines </span><span class="cov3" title="2">{
+                return "", io.EOF
+        }</span>
+        <span class="cov5" title="4">start := int64(0)
+        start, ok := h.FileIndexSummary.Index[lineIndex]
+        if !ok </span><span class="cov3" title="2">{
+                h.Logger.Info().Int("index", lineIndex).Msg("no index available in index map")
+                // Retrieve the closest index for the line index value,
+                // in order to identify the best indexed starting point to seek the line
+                currentLine, err := h.closestIndexedFileLine(lineIndex)
+                if err != nil </span><span class="cov0" title="0">{
+                        return "", err
+                }</span>
+                <span class="cov3" title="2">h.Logger.Debug().
+                        Int("index", lineIndex).
+                        Int("closest_index", currentLine).
+                        Msg("closest index available in index map")
+                start, ok = h.FileIndexSummary.Index[currentLine]
+                if !ok </span><span class="cov1" title="1">{
+                        h.Logger.Warn().Int("index", lineIndex).Msg("no closest index available in index map")
+                        // If no closest index is available, read the file line by line from the beginning
+                        _, err = file.Seek(0, 0)
+                        if err != nil </span><span class="cov0" title="0">{
+                                return "", errors.Wrap(err, "failed to seek to beginning of file")
+                        }</span>
+                        <span class="cov1" title="1">return scanFile(lineIndex, file, currentLine)</span>
+                }
+                <span class="cov1" title="1">h.Logger.Debug().Int("index", lineIndex).Int64("start", start).Msg("Position in file")
+                _, err = file.Seek(start, 0)
+                if err != nil </span><span class="cov0" title="0">{
+                        return "", errors.Wrap(err, "failed to seek to index position")
+                }</span>
+                <span class="cov1" title="1">return scanFile(lineIndex, file, currentLine)</span>
+        }
+        // If the line index is found in the index map, seek to that position
+        <span class="cov3" title="2">_, err = file.Seek(start, 0)
+        if err != nil </span><span class="cov0" title="0">{
+                return "", errors.Wrap(err, "failed to seek to index position")
+        }</span>
+        <span class="cov3" title="2">reader := bufio.NewReader(file)
+        line, err := reader.ReadString('\n')
+        if err != nil </span><span class="cov1" title="1">{
+                return "", errors.Wrap(err, "error reading file")
+        }</span>
+        // Return the line value without the `\n` character
+        <span class="cov1" title="1">if len(line) &gt; 0 &amp;&amp; line[len(line)-1] == '\n' </span><span class="cov1" title="1">{
+                line = line[:len(line)-1]
+        }</span>
+        <span class="cov1" title="1">return line, nil</span>
+}
+
+// closestIndexedFileLine fetches the closest index for the requested line index
+func (h Handler) closestIndexedFileLine(lineIndex int) (int, error) <span class="cov3" title="2">{
+        // FileIndexSummary has been validated before,
+        // so we can safely use it here
+        numberOfLines := h.FileIndexSummary.NumberOfLines
+        indexOffset := h.FileIndexSummary.IndexOffset
+        for indexedFileLine := 0; indexedFileLine &lt; numberOfLines; indexedFileLine += indexOffset </span><span class="cov3" title="2">{
+                if (indexedFileLine &lt;= lineIndex) &amp;&amp; (indexedFileLine+indexOffset &gt; lineIndex) </span><span class="cov3" title="2">{
+                        return indexedFileLine, nil
+                }</span>
+        }
+        <span class="cov0" title="0">return 0, errors.New("no file index found")</span>
+}
+
+// validateFileIndexSummary validates the file index summary
+func (h Handler) validateFileIndexSummary() error <span class="cov7" title="9">{
+        if h.FileIndexSummary == nil </span><span class="cov0" title="0">{
+                return errors.New("file index summary is required")
+        }</span>
+        <span class="cov7" title="9">if h.FileIndexSummary.Index == nil </span><span class="cov1" title="1">{
+                return errors.New("file index is required")
+        }</span>
+        <span class="cov7" title="8">if h.FileIndexSummary.IndexOffset &lt;= 0 </span><span class="cov1" title="1">{
+                return errors.New("file index offset must be greater than 0")
+        }</span>
+        <span class="cov6" title="7">if h.FileIndexSummary.NumberOfLines &lt;= 0 </span><span class="cov1" title="1">{
+                return errors.New("file number of lines must be greater than 0")
+        }</span>
+        <span class="cov6" title="6">return nil</span>
+}
+
+// scanFile function uses a scanner to read a file line by line and return the line from the provided line index
+func scanFile(lineIndex int, file *os.File, currentLine int) (string, error) <span class="cov5" title="5">{
+        scanner := bufio.NewScanner(file)
+        for scanner.Scan() </span><span class="cov8" title="12">{
+                if currentLine == lineIndex </span><span class="cov4" title="3">{
+                        return scanner.Text(), nil
+                }</span>
+                <span class="cov7" title="9">currentLine++</span>
+        }
+        <span class="cov3" title="2">if err := scanner.Err(); err != nil </span><span class="cov0" title="0">{
+                return "", errors.Wrap(err, "error reading file")
+        }</span>
+        // Line index out of range
+        <span class="cov3" title="2">return "", io.EOF</span>
+}
+
+// validate function validates the dependencies to instantiate a new handler
+func validate(logger *zerolog.Logger, filePath string) error <span class="cov10" title="20">{
+        if logger == nil </span><span class="cov1" title="1">{
+                return errors.New("logger is required")
+        }</span>
+        <span class="cov9" title="19">if filePath == "" </span><span class="cov1" title="1">{
+                return errors.New("file path is required")
+        }</span>
+        <span class="cov9" title="18">if !utils.FileExists(filePath) </span><span class="cov1" title="1">{
+                return errors.New("file does not exist")
+        }</span>
+        <span class="cov9" title="17">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file6" style="display: none">//go:generate go tool oapi-codegen --config=docs/openapi/oapi-codegen.config.yaml docs/openapi/lineserver.openapi.yaml
+
+package services
+
+import (
+        "net/http"
+
+        "github.com/pkg/errors"
+        "github.com/renanrv/line-server/pkg/fileprocessing"
+        "github.com/renanrv/line-server/services/handler"
+        "github.com/renanrv/line-server/services/server"
+        "github.com/rs/zerolog"
+)
+
+type Dependencies struct {
+        Logger           *zerolog.Logger
+        FilePath         string
+        FileIndexSummary *fileprocessing.FileIndexSummary
+}
+
+type service struct {
+        logger           *zerolog.Logger
+        filePath         string
+        fileIndexSummary *fileprocessing.FileIndexSummary
+}
+
+// RouterOpts represents router options
+type RouterOpts struct {
+        PathPrefix     string
+        ExistingRouter *http.ServeMux // Optional
+}
+
+// Service is the Service Interface
+type Service interface {
+        Router(opts RouterOpts) (*http.ServeMux, error)
+}
+
+// New creates a new service
+func New(d Dependencies) (Service, error) <span class="cov10" title="5">{
+        if d.Logger == nil </span><span class="cov1" title="1">{
+                return nil, errors.New("logger is required")
+        }</span>
+        <span class="cov8" title="4">if d.FilePath == "" </span><span class="cov1" title="1">{
+                return nil, errors.New("file path is required")
+        }</span>
+        <span class="cov7" title="3">return service{
+                logger:           d.Logger,
+                filePath:         d.FilePath,
+                fileIndexSummary: d.FileIndexSummary,
+        }, nil</span>
+}
+
+// Router returns a router configured with the quantifier service
+func (s service) Router(opts RouterOpts) (*http.ServeMux, error) <span class="cov4" title="2">{
+        h, err := handler.New(s.logger, s.filePath, s.fileIndexSummary)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov4" title="2">router := http.NewServeMux()
+
+        handlerOptions := server.StdHTTPServerOptions{
+                BaseURL:    opts.PathPrefix,
+                BaseRouter: router,
+        }
+        hdl := server.NewStrictHandler(h, nil)
+        server.HandlerWithOptions(hdl, handlerOptions)
+
+        return router, nil</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
